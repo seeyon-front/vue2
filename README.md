@@ -11,6 +11,7 @@
 
 ## Security Patch Notice
 Vue2 security patch release based on v2.6.14, addressing CVE-2024-6783, CVE-2024-9506 and other security vulnerabilities.
+
 基于 Vue 2.6.14 的安全补丁版本，修复如 CVE-2024-6783、CVE-2024-9506 等其它安全漏洞。
 
 ## This repo is for Vue 2
