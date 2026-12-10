@@ -43,7 +43,7 @@ function isPrimitive (value) {
 
 /**
  * Quick object check - this is primarily used to tell
- * Objects from primitive values when we know the value
+ * objects from primitive values when we know the value
  * is a JSON-compliant type.
  */
 function isObject (obj) {
@@ -3053,7 +3053,7 @@ function transformNode (el, options) {
     }
   }
   if (staticClass) {
-    el.staticClass = JSON.stringify(staticClass);
+    el.staticClass = JSON.stringify(staticClass.replace(/\s+/g, ' ').trim());
   }
   var classBinding = getBindingAttr(el, 'class', false /* getStatic */);
   if (classBinding) {
@@ -3063,10 +3063,13 @@ function transformNode (el, options) {
 
 function genData (el) {
   var data = '';
-  if (el.staticClass) {
+  // CVE-2024-6783: only read own properties of the AST node, never values
+  // inherited from a (possibly polluted) Object.prototype, because they are
+  // concatenated into the generated render function source as-is.
+  if (hasOwn(el, 'staticClass') && el.staticClass) {
     data += "staticClass:" + (el.staticClass) + ",";
   }
-  if (el.classBinding) {
+  if (hasOwn(el, 'classBinding') && el.classBinding) {
     data += "class:" + (el.classBinding) + ",";
   }
   return data
@@ -3108,10 +3111,13 @@ function transformNode$1 (el, options) {
 
 function genData$1 (el) {
   var data = '';
-  if (el.staticStyle) {
+  // CVE-2024-6783: only read own properties of the AST node, never values
+  // inherited from a (possibly polluted) Object.prototype, because they are
+  // concatenated into the generated render function source as-is.
+  if (hasOwn(el, 'staticStyle') && el.staticStyle) {
     data += "staticStyle:" + (el.staticStyle) + ",";
   }
-  if (el.styleBinding) {
+  if (hasOwn(el, 'styleBinding') && el.styleBinding) {
     data += "style:(" + (el.styleBinding) + "),";
   }
   return data
@@ -3142,7 +3148,6 @@ var conditionalComment = /^<!\[/;
 
 // Special Elements (can contain anything)
 var isPlainTextElement = makeMap('script,style,textarea', true);
-var reCache = {};
 
 var decodingMap = {
   '&lt;': '<',
@@ -3159,6 +3164,30 @@ var encodedAttrWithNewLines = /&(?:lt|gt|quot|amp|#39|#10|#9);/g;
 // #5992
 var isIgnoreNewlineTag = makeMap('pre,textarea', true);
 var shouldIgnoreFirstNewline = function (tag, html) { return tag && isIgnoreNewlineTag(tag) && html[0] === '\n'; };
+
+/**
+ * CVE-2024-9506: find the end tag of a plain-text element (script, style,
+ * textarea) in linear time.
+ *
+ * Equivalent to matching /([\s\S]*?)(<\/tag[^>]*>)/i against `html`: the end
+ * tag is the first case-insensitive occurrence of "</tag", up to and including
+ * the first ">" after it. If that occurrence has no ">" after it, no later one
+ * can have one either, so there is no match.
+ *
+ * Returns the [start, end) index range of the end tag, or null if not found.
+ */
+function findPlainTextEndTag (html, tag) {
+  var tagLength = tag.length;
+  var start = html.indexOf('</');
+  while (start !== -1) {
+    if (html.slice(start + 2, start + 2 + tagLength).toLowerCase() === tag) {
+      var end = html.indexOf('>', start + 2 + tagLength);
+      return end === -1 ? null : [start, end + 1]
+    }
+    start = html.indexOf('</', start + 2);
+  }
+  return null
+}
 
 function decodeAttr (value, shouldDecodeNewlines) {
   var re = shouldDecodeNewlines ? encodedAttrWithNewLines : encodedAttr;
@@ -3260,22 +3289,27 @@ function parseHTML (html, options) {
     } else {
       var endTagLength = 0;
       var stackedTag = lastTag.toLowerCase();
-      var reStackedTag = reCache[stackedTag] || (reCache[stackedTag] = new RegExp('([\\s\\S]*?)(</' + stackedTag + '[^>]*>)', 'i'));
-      var rest$1 = html.replace(reStackedTag, function (all, text, endTag) {
-        endTagLength = endTag.length;
+      // CVE-2024-9506: locate the end tag with a linear scan instead of the
+      // unanchored regex /([\s\S]*?)(<\/tag[^>]*>)/i, which takes O(n^2) or
+      // O(n^3) time on crafted unclosed input (ReDoS).
+      var endTagRange = findPlainTextEndTag(html, stackedTag);
+      var rest$1 = html;
+      if (endTagRange) {
+        var text$1 = html.slice(0, endTagRange[0]);
+        endTagLength = endTagRange[1] - endTagRange[0];
         if (!isPlainTextElement(stackedTag) && stackedTag !== 'noscript') {
-          text = text
+          text$1 = text$1
             .replace(/<!\--([\s\S]*?)-->/g, '$1') // #7298
             .replace(/<!\[CDATA\[([\s\S]*?)]]>/g, '$1');
         }
-        if (shouldIgnoreFirstNewline(stackedTag, text)) {
-          text = text.slice(1);
+        if (shouldIgnoreFirstNewline(stackedTag, text$1)) {
+          text$1 = text$1.slice(1);
         }
         if (options.chars) {
-          options.chars(text);
+          options.chars(text$1);
         }
-        return ''
-      });
+        rest$1 = html.slice(endTagRange[1]);
+      }
       index += html.length - rest$1.length;
       html = rest$1;
       parseEndTag(stackedTag, index - endTagLength, index);
@@ -3606,15 +3640,19 @@ function createASTElement (
   attrs,
   parent
 ) {
-  return {
+  // CVE-2024-6783: create AST elements (and their attribute maps) without a
+  // prototype, so that lookups such as `el.if` or `el.attrsMap['v-if']` can
+  // never fall back to values injected into a polluted Object.prototype and
+  // end up in the generated render function source.
+  return extend(Object.create(null), {
     type: 1,
     tag: tag,
     attrsList: attrs,
     attrsMap: makeAttrsMap(attrs),
-    rawAttrsMap: {},
+    rawAttrsMap: Object.create(null),
     parent: parent,
     children: []
-  }
+  })
 }
 
 /**
@@ -3740,7 +3778,7 @@ function parse (
         { start: el.start }
       );
     }
-    if (el.attrsMap.hasOwnProperty('v-for')) {
+    if (hasOwn(el.attrsMap, 'v-for')) {
       warnOnce(
         'Cannot use v-for on stateful component root element because ' +
         'it renders multiple elements.',
@@ -3781,7 +3819,7 @@ function parse (
           element.rawAttrsMap = element.attrsList.reduce(function (cumulated, attr) {
             cumulated[attr.name] = attr;
             return cumulated
-          }, {});
+          }, (Object.create(null)));
         }
         attrs.forEach(function (attr) {
           if (invalidAttributeRE.test(attr.name)) {
@@ -4456,7 +4494,8 @@ function parseModifiers (name) {
 }
 
 function makeAttrsMap (attrs) {
-  var map = {};
+  // CVE-2024-6783: no prototype, see createASTElement
+  var map = Object.create(null);
   for (var i = 0, l = attrs.length; i < l; i++) {
     if (
       map[attrs[i].name] && !isIE && !isEdge
@@ -5712,16 +5751,17 @@ function optimizeSiblings (el) {
   var currentOptimizableGroup = [];
   var pushGroup = function () {
     if (currentOptimizableGroup.length) {
-      optimizedChildren.push({
+      // CVE-2024-6783: prototype-less AST element, see createASTElement
+      optimizedChildren.push(extend(Object.create(null), {
         type: 1,
         parent: el,
         tag: 'template',
         attrsList: [],
-        attrsMap: {},
-        rawAttrsMap: {},
+        attrsMap: Object.create(null),
+        rawAttrsMap: Object.create(null),
         children: currentOptimizableGroup,
         ssrOptimizability: optimizability.FULL
-      });
+      }));
     }
     currentOptimizableGroup = [];
   };
@@ -5911,21 +5951,28 @@ function elementToOpenTagSegments (el, state) {
   if ((binding = el.attrsMap['v-bind.prop'])) {
     segments.push({ type: EXPRESSION, value: ("_ssrDOMProps(" + binding + ")") });
   }
+  // CVE-2024-6783: only use own properties of the AST node, never values
+  // inherited from a (possibly polluted) Object.prototype, because they are
+  // concatenated into the generated render function source as-is.
+  var staticClass = hasOwn(el, 'staticClass') ? el.staticClass : undefined;
+  var classBinding = hasOwn(el, 'classBinding') ? el.classBinding : undefined;
+  var staticStyle = hasOwn(el, 'staticStyle') ? el.staticStyle : undefined;
+  var styleBinding = hasOwn(el, 'styleBinding') ? el.styleBinding : undefined;
   // class
-  if (el.staticClass || el.classBinding) {
+  if (staticClass || classBinding) {
     segments.push.apply(
       segments,
-      genClassSegments(el.staticClass, el.classBinding)
+      genClassSegments(staticClass, classBinding)
     );
   }
   // style & v-show
-  if (el.staticStyle || el.styleBinding || el.attrsMap['v-show']) {
+  if (staticStyle || styleBinding || el.attrsMap['v-show']) {
     segments.push.apply(
       segments,
       genStyleSegments(
         el.attrsMap.style,
-        el.staticStyle,
-        el.styleBinding,
+        staticStyle,
+        styleBinding,
         el.attrsMap['v-show']
       )
     );
