@@ -5,7 +5,7 @@ import { parseHTML } from './html-parser'
 import { parseText } from './text-parser'
 import { parseFilters } from './filter-parser'
 import { genAssignmentCode } from '../directives/model'
-import { extend, cached, no, camelize, hyphenate } from 'shared/util'
+import { extend, cached, no, camelize, hyphenate, hasOwn } from 'shared/util'
 import { isIE, isEdge, isServerRendering } from 'core/util/env'
 
 import {
@@ -62,15 +62,19 @@ export function createASTElement (
   attrs: Array<ASTAttr>,
   parent: ASTElement | void
 ): ASTElement {
-  return {
+  // CVE-2024-6783: create AST elements (and their attribute maps) without a
+  // prototype, so that lookups such as `el.if` or `el.attrsMap['v-if']` can
+  // never fall back to values injected into a polluted Object.prototype and
+  // end up in the generated render function source.
+  return extend(Object.create(null), {
     type: 1,
     tag,
     attrsList: attrs,
     attrsMap: makeAttrsMap(attrs),
-    rawAttrsMap: {},
+    rawAttrsMap: Object.create(null),
     parent,
     children: []
-  }
+  })
 }
 
 /**
@@ -196,7 +200,7 @@ export function parse (
         { start: el.start }
       )
     }
-    if (el.attrsMap.hasOwnProperty('v-for')) {
+    if (hasOwn(el.attrsMap, 'v-for')) {
       warnOnce(
         'Cannot use v-for on stateful component root element because ' +
         'it renders multiple elements.',
@@ -234,10 +238,10 @@ export function parse (
         if (options.outputSourceRange) {
           element.start = start
           element.end = end
-          element.rawAttrsMap = element.attrsList.reduce((cumulated, attr) => {
+          element.rawAttrsMap = element.attrsList.reduce((cumulated: { [key: string]: ASTAttr }, attr) => {
             cumulated[attr.name] = attr
             return cumulated
-          }, {})
+          }, (Object.create(null): any))
         }
         attrs.forEach(attr => {
           if (invalidAttributeRE.test(attr.name)) {
@@ -917,7 +921,8 @@ function parseModifiers (name: string): Object | void {
 }
 
 function makeAttrsMap (attrs: Array<Object>): Object {
-  const map = {}
+  // CVE-2024-6783: no prototype, see createASTElement
+  const map = Object.create(null)
   for (let i = 0, l = attrs.length; i < l; i++) {
     if (
       process.env.NODE_ENV !== 'production' &&

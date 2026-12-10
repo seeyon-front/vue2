@@ -10,7 +10,7 @@
  * components/slots/custom directives.
  */
 
-import { no, makeMap, isBuiltInTag } from 'shared/util'
+import { no, makeMap, isBuiltInTag, extend } from 'shared/util'
 
 // optimizability constants
 export const optimizability = {
@@ -78,16 +78,17 @@ function optimizeSiblings (el) {
   let currentOptimizableGroup = []
   const pushGroup = () => {
     if (currentOptimizableGroup.length) {
-      optimizedChildren.push({
+      // CVE-2024-6783: prototype-less AST element, see createASTElement
+      optimizedChildren.push(extend(Object.create(null), {
         type: 1,
         parent: el,
         tag: 'template',
         attrsList: [],
-        attrsMap: {},
-        rawAttrsMap: {},
+        attrsMap: Object.create(null),
+        rawAttrsMap: Object.create(null),
         children: currentOptimizableGroup,
         ssrOptimizability: optimizability.FULL
-      })
+      }))
     }
     currentOptimizableGroup = []
   }

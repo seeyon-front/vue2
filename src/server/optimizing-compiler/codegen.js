@@ -23,6 +23,7 @@ import {
 } from './modules'
 
 import { escape } from 'web/server/util'
+import { hasOwn } from 'shared/util'
 import { optimizability } from './optimizer'
 import type { CodegenResult } from 'compiler/codegen/index'
 
@@ -170,21 +171,28 @@ function elementToOpenTagSegments (el, state): Array<StringSegment> {
   if ((binding = el.attrsMap['v-bind.prop'])) {
     segments.push({ type: EXPRESSION, value: `_ssrDOMProps(${binding})` })
   }
+  // CVE-2024-6783: only use own properties of the AST node, never values
+  // inherited from a (possibly polluted) Object.prototype, because they are
+  // concatenated into the generated render function source as-is.
+  const staticClass = hasOwn(el, 'staticClass') ? el.staticClass : undefined
+  const classBinding = hasOwn(el, 'classBinding') ? el.classBinding : undefined
+  const staticStyle = hasOwn(el, 'staticStyle') ? el.staticStyle : undefined
+  const styleBinding = hasOwn(el, 'styleBinding') ? el.styleBinding : undefined
   // class
-  if (el.staticClass || el.classBinding) {
+  if (staticClass || classBinding) {
     segments.push.apply(
       segments,
-      genClassSegments(el.staticClass, el.classBinding)
+      genClassSegments(staticClass, classBinding)
     )
   }
   // style & v-show
-  if (el.staticStyle || el.styleBinding || el.attrsMap['v-show']) {
+  if (staticStyle || styleBinding || el.attrsMap['v-show']) {
     segments.push.apply(
       segments,
       genStyleSegments(
         el.attrsMap.style,
-        el.staticStyle,
-        el.styleBinding,
+        staticStyle,
+        styleBinding,
         el.attrsMap['v-show']
       )
     )

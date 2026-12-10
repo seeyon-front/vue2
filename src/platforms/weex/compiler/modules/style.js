@@ -1,6 +1,6 @@
 /* @flow */
 
-import { cached, camelize, isPlainObject } from 'shared/util'
+import { cached, camelize, isPlainObject, hasOwn } from 'shared/util'
 import { parseText } from 'compiler/parser/text-parser'
 import {
   getAndRemoveAttr,
@@ -42,10 +42,13 @@ function transformNode (el: ASTElement, options: CompilerOptions) {
 
 function genData (el: ASTElement): string {
   let data = ''
-  if (el.staticStyle) {
+  // CVE-2024-6783: only read own properties of the AST node, never values
+  // inherited from a (possibly polluted) Object.prototype, because they are
+  // concatenated into the generated render function source as-is.
+  if (hasOwn(el, 'staticStyle') && el.staticStyle) {
     data += `staticStyle:${el.staticStyle},`
   }
-  if (el.styleBinding) {
+  if (hasOwn(el, 'styleBinding') && el.styleBinding) {
     data += `style:${el.styleBinding},`
   }
   return data

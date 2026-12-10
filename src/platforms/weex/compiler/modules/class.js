@@ -6,6 +6,7 @@ import {
   getBindingAttr,
   baseWarn
 } from 'compiler/helpers'
+import { hasOwn } from 'shared/util'
 
 type StaticClassResult = {
   dynamic: boolean,
@@ -37,10 +38,13 @@ function transformNode (el: ASTElement, options: CompilerOptions) {
 
 function genData (el: ASTElement): string {
   let data = ''
-  if (el.staticClass) {
+  // CVE-2024-6783: only read own properties of the AST node, never values
+  // inherited from a (possibly polluted) Object.prototype, because they are
+  // concatenated into the generated render function source as-is.
+  if (hasOwn(el, 'staticClass') && el.staticClass) {
     data += `staticClass:${el.staticClass},`
   }
-  if (el.classBinding) {
+  if (hasOwn(el, 'classBinding') && el.classBinding) {
     data += `class:${el.classBinding},`
   }
   return data
