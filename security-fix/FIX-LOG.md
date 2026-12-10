@@ -8,7 +8,7 @@
 | 修复后版本 | `vue@2.6.15`（`package.json`、`packages/vue-template-compiler`、`packages/vue-server-renderer` 三处同步） |
 | 修复日期 | 2026-12-09 |
 | 修复内容 | CVE-2024-6783（原型污染导致 XSS）、CVE-2024-9506（parseHTML ReDoS） |
-| 提交状态 | 已提交：分支 `security/v2.6.15` 上 4 个提交，已合并到 `main`，`main` 与该分支均已推送（见第四节） |
+| 提交状态 | 已提交：分支 `v2.6.15` 上 4 个提交，已合并到 `main`，`main` 与该分支均已推送（见第四节） |
 | 修复规格 | [`SPEC.md`](./SPEC.md) |
 | 测试结果 | [CVE-2024-6783 报告](./test-results/CVE-2024-6783-report.md) · [CVE-2024-9506 报告](./test-results/CVE-2024-9506-report.md)（每份报告含修复前后对比、回归测试结果和原始输出摘录） |
 | 补丁文件 | [`patches/CVE-2024-6783.patch`](./patches/CVE-2024-6783.patch) · [`patches/CVE-2024-9506.patch`](./patches/CVE-2024-9506.patch) |
@@ -612,7 +612,7 @@ $env:NODE_OPTIONS="--openssl-legacy-provider"; npx karma start test/unit/securit
 
 ## 四、提交与发布记录
 
-已确认并提交（分支 `security/v2.6.15`，基于 `main` 的 `65a333fc`），共 4 个提交：
+已确认并提交（分支 `v2.6.15`，基于 `main` 的 `65a333fc`），共 4 个提交：
 
 | # | 提交信息 | 内容 |
 | --- | --- | --- |
@@ -621,7 +621,7 @@ $env:NODE_OPTIONS="--openssl-legacy-provider"; npx karma start test/unit/securit
 | 3 | `fix(CVE-2024-9506): avoid ReDoS when parsing unclosed plain-text tags` | `html-parser.js` + 用例 + 补丁 + 演示 + 测试报告 |
 | 4 | `build: build 2.6.15` | 三处版本号 2.6.14 → 2.6.15、重新构建的产物、`vue-2.6.15.js`、2.6.15 全量单测报告、SPEC 与本日志 |
 
-已快进合并到 `main`，`main` 与分支 `security/v2.6.15` 均已推送到 origin。按团队约定**不打标签**，以分支 `security/v2.6.x` 标识每次发布。
+已快进合并到 `main`，`main` 与分支 `v2.6.15` 均已推送到 origin。按团队约定**不打标签**，以分支 `v2.6.x` 标识每次发布。
 
 决定事项：
 

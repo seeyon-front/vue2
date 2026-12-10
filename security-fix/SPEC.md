@@ -229,11 +229,11 @@ fix(CVE-2024-9506): avoid ReDoS when parsing unclosed plain-text tags
 | 动作 | 负责人 | 状态 |
 | --- | --- | --- |
 | 代码评审（同事 / 安全负责人） | 待指定 | 待办 |
-| 提交：分支 `security/v2.6.15` 上 4 个提交（工具、两个 `fix({CVE 编号})`、`build: build 2.6.15`），见 `FIX-LOG.md` 第四节 | – | 已完成 |
-| 快进合并到 `main`，推送 `main` 与分支 `security/v2.6.15` | – | 已完成 |
+| 提交：分支 `v2.6.15` 上 4 个提交（工具、两个 `fix({CVE 编号})`、`build: build 2.6.15`），见 `FIX-LOG.md` 第四节 | – | 已完成 |
+| 快进合并到 `main`，推送 `main` 与分支 `v2.6.15` | – | 已完成 |
 | 版本号升到 2.6.15（package.json、vue-template-compiler、vue-server-renderer 三处同步；每次发布提交后才加 1） | – | 已完成 |
 | 重新构建产物（`npm run build`，weex 未构建） | – | 已完成 |
-| 版本标识：不打标签，以分支 `security/v2.6.15` 标识本次发布（团队约定） | – | 已完成 |
+| 版本标识：不打标签，以分支 `v2.6.15` 标识本次发布（团队约定） | – | 已完成 |
 | 漏洞台账更新为“已修复”，记录修复版本 | 待定 | 待办 |
 | 材料归档：`security-fix/` 目录（SPEC、修复日志、补丁、演示、测试报告） | – | 已完成 |
 
@@ -273,7 +273,7 @@ security-fix/
 | `security-fix/test-results/CVE-XXXX-XXXX-report.md` | 修复前后验证 + 回归测试 + 原始输出摘录 |
 | `security-fix/FIX-LOG.md` | 追加一节该 CVE 的来源、原因、说明、代码修改记录 |
 | 提交信息 | 修复提交写成 `fix({CVE 编号}): 描述`，如 `fix(CVE-2024-6783): prevent prototype pollution XSS in template compiler`；括号里只写 CVE 编号，不写模块名。该格式符合 `scripts/verify-commit-msg.js` 的校验 |
-| 分支与推送 | 每次发布建分支 `security/v2.6.X`，在分支上提交，快进合并到 `main`，然后推送 `main` 和该分支；**不打标签**；提交信息不加 AI 工具署名（`Co-Authored-By` 等） |
+| 分支与推送 | 每次发布建分支 `v2.6.X`，在分支上提交，快进合并到 `main`，然后推送 `main` 和该分支；**不打标签**；提交信息不加 AI 工具署名（`Co-Authored-By` 等） |
 
 同一批（同一次提交、同一个版本号）修复多个 CVE 时：回归测试只跑一次，结果写进这一批每份 CVE 报告并注明同批 CVE；修复版 Vue 构建为 `vue-2.6.X.js`（X 按 commit 递增），所有 `-fixed.html` 指向最新的修复版，`vue-2.6.14.js` 始终是未修复基线。
 
