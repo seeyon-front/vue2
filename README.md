@@ -9,6 +9,10 @@
   <a href="https://chat.vuejs.org/"><img src="https://img.shields.io/badge/chat-on%20discord-7289da.svg?sanitize=true" alt="Chat"></a>
 </p>
 
+## Security Patch Notice
+Vue2 security patch release based on v2.6.14, addressing CVE-2024-6783, CVE-2024-9506 and other security vulnerabilities.
+基于 Vue 2.6.14 的安全补丁版本，修复如 CVE-2024-6783、CVE-2024-9506 等其它安全漏洞。
+
 ## This repo is for Vue 2
 
 You are looking at the repository for Vue 2. The repo for Vue 3 is [vuejs/core](https://github.com/vuejs/core).
