@@ -15,8 +15,8 @@
 
 | 修复日期 | 版本（分支） | CVE | 漏洞 | 严重性 | 修复提交 | 测试报告 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-09 | 2.6.15（`v2.6.15`） | [CVE-2024-9506](#cve-2024-9506parsehtml-低效正则导致-redos) | parseHTML 低效正则导致 ReDoS | 低（CVSS 4.0：2.9） | `511e4737` | [报告](./test-results/CVE-2024-9506-report.md) |
-| 2026-12-09 | 2.6.15（`v2.6.15`） | [CVE-2024-6783](#cve-2024-6783模板编译器原型污染导致-xss) | 模板编译器原型污染导致 XSS | 中（CVSS 3.1：4.2） | `6b5f0c25` | [报告](./test-results/CVE-2024-6783-report.md) |
+| 2026-12-09 | 2.6.15（`v2.6.15`） | [CVE-2024-9506](#cve-2024-9506parsehtml-低效正则导致-redos) | parseHTML 低效正则导致 ReDoS | 低（CVSS 4.0：2.9） | `511e4737` | [报告](./test-results/CVE-2024-9506-v2.6.15-report.md) |
+| 2026-12-09 | 2.6.15（`v2.6.15`） | [CVE-2024-6783](#cve-2024-6783模板编译器原型污染导致-xss) | 模板编译器原型污染导致 XSS | 中（CVSS 3.1：4.2） | `6b5f0c25` | [报告](./test-results/CVE-2024-6783-v2.6.15-report.md) |
 
 ---
 
@@ -52,8 +52,8 @@
 
 | 阶段 | 报告 | 结果 |
 | --- | --- | --- |
-| CVE-2024-6783 修复前后验证（步骤 3、5） | [`test-results/CVE-2024-6783-report.md`](./test-results/CVE-2024-6783-report.md) | 修复前 24 / 24 命中（payload 挂载时执行），修复后 24 / 24 安全；构建产物对比全部 clean |
-| CVE-2024-9506 修复前后验证（步骤 3、5） | [`test-results/CVE-2024-9506-report.md`](./test-results/CVE-2024-9506-report.md) | 修复前 5 / 5 命中（1.8 ~ 6.2 秒），修复后 5 / 5 安全（几毫秒）；模糊测试 200,001 组一致 |
+| CVE-2024-6783 修复前后验证（步骤 3、5） | [`test-results/CVE-2024-6783-v2.6.15-report.md`](./test-results/CVE-2024-6783-v2.6.15-report.md) | 修复前 24 / 24 命中（payload 挂载时执行），修复后 24 / 24 安全；构建产物对比全部 clean |
+| CVE-2024-9506 修复前后验证（步骤 3、5） | [`test-results/CVE-2024-9506-v2.6.15-report.md`](./test-results/CVE-2024-9506-v2.6.15-report.md) | 修复前 5 / 5 命中（1.8 ~ 6.2 秒），修复后 5 / 5 安全（几毫秒）；模糊测试 200,001 组一致 |
 | 回归测试（步骤 6，两个 CVE 同批一起回归） | 两份 CVE 报告中的“回归测试”一节（内容相同） | 单元测试 1,330 / SSR 155 / Weex 115 全部通过；lint、flow、build 通过；性能无退化 |
 
 复现命令：
@@ -81,10 +81,10 @@ $env:NODE_OPTIONS="--openssl-legacy-provider"; npx karma start test/unit/securit
 
 | 页面 | Vue 文件 | 实测结果（Chrome，2026-12-09） |
 | --- | --- | --- |
-| `demo/CVE-2024-6783-vulnerable.html` | `vue-2.6.14.js`（未修复源码构建） | 12 个漏洞触发用例全部 **命中**，6 个挂载用例中注入代码各执行 2 次，弹出 alert；1 个回归用例通过 |
-| `demo/CVE-2024-6783-fixed.html` | `vue-2.6.15.js`（修复后源码构建） | 12 个漏洞触发用例全部 **安全**，回归用例通过，不弹 alert |
-| `demo/CVE-2024-9506-vulnerable.html` | `vue-2.6.14.js` | 5 个漏洞触发用例全部 **命中**，每个解析耗时数秒（前台约 2 ~ 5 秒），页面卡住，弹出 alert；4 个回归用例通过 |
-| `demo/CVE-2024-9506-fixed.html` | `vue-2.6.15.js` | 5 个漏洞触发用例全部 **安全**（解析 0 ~ 42 ms），4 个回归用例通过，不弹 alert |
+| `demo/CVE-2024-6783-v2.6.15-vulnerable.html` | `vue-2.6.14.js`（未修复源码构建） | 12 个漏洞触发用例全部 **命中**，6 个挂载用例中注入代码各执行 2 次，弹出 alert；1 个回归用例通过 |
+| `demo/CVE-2024-6783-v2.6.15-fixed.html` | `vue-2.6.15.js`（修复后源码构建） | 12 个漏洞触发用例全部 **安全**，回归用例通过，不弹 alert |
+| `demo/CVE-2024-9506-v2.6.15-vulnerable.html` | `vue-2.6.14.js` | 5 个漏洞触发用例全部 **命中**，每个解析耗时数秒（前台约 2 ~ 5 秒），页面卡住，弹出 alert；4 个回归用例通过 |
+| `demo/CVE-2024-9506-v2.6.15-fixed.html` | `vue-2.6.15.js` | 5 个漏洞触发用例全部 **安全**（解析 0 ~ 42 ms），4 个回归用例通过，不弹 alert |
 
 浏览器版 `vue.js` 只包含 web 编译器，SSR 和 weex 编译器的用例只在 karma 测试中运行。
 
@@ -157,7 +157,7 @@ advisory 只点名了 `staticClass` / `staticStyle`。研判时用 2.6.14 的构
 | `v-if` | `getAndRemoveAttr → el.attrsMap['v-if'] → el.if` | `return (payload)?_c(...):_e()` |
 | `:key` | `getBindingAttr → el.attrsMap[':key'] → el.key` | `{key:(payload)}` |
 
-以上 6 个 key 在修复前都在挂载时**真实执行**了 payload，证据见 [CVE-2024-6783 测试报告](./test-results/CVE-2024-6783-report.md)。
+以上 6 个 key 在修复前都在挂载时**真实执行**了 payload，证据见 [CVE-2024-6783 测试报告](./test-results/CVE-2024-6783-v2.6.15-report.md)。
 
 #### 修复方案（双层防护）
 
@@ -207,7 +207,7 @@ AST 元素及其属性表改为**无原型对象**（`Object.create(null)`），
 | `src/server/optimizing-compiler/codegen.js` | `elementToOpenTagSegments` 只使用节点自身的 4 个字段 |
 | `src/server/optimizing-compiler/optimizer.js` | `optimizeSiblings` 中构造的元素改为无原型对象 |
 
-完整 diff（与 [`patches/CVE-2024-6783.patch`](./patches/CVE-2024-6783.patch) 一致）：
+完整 diff（与 [`patches/CVE-2024-6783-v2.6.15.patch`](./patches/CVE-2024-6783-v2.6.15.patch) 一致）：
 
 ```diff
 diff --git a/src/compiler/parser/index.js b/src/compiler/parser/index.js
@@ -565,7 +565,7 @@ const rest = html.replace(reStackedTag, ...)
 | --- | --- |
 | `src/compiler/parser/html-parser.js` | 新增 `findPlainTextEndTag()`；纯文本标签分支改用它查找结束标签；删除 `reCache` |
 
-完整 diff（与 [`patches/CVE-2024-9506.patch`](./patches/CVE-2024-9506.patch) 一致）：
+完整 diff（与 [`patches/CVE-2024-9506-v2.6.15.patch`](./patches/CVE-2024-9506-v2.6.15.patch) 一致）：
 
 ```diff
 diff --git a/src/compiler/parser/html-parser.js b/src/compiler/parser/html-parser.js
