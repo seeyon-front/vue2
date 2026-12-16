@@ -1,5 +1,5 @@
 /*!
- * Vue.js v2.6.15
+ * Vue.js v2.6.16
  * (c) 2014-2026 Evan You
  * Released under the MIT License.
  */
@@ -150,6 +150,41 @@ function remove (arr, item) {
 const hasOwnProperty = Object.prototype.hasOwnProperty;
 function hasOwn (obj, key) {
   return hasOwnProperty.call(obj, key)
+}
+
+/**
+ * Whether reading `obj[key]` would reach Object.prototype: neither `obj` nor
+ * any object on its prototype chain below Object.prototype has `key` as an
+ * own property. Such a value is either a built-in (toString, ...) or was
+ * injected by prototype pollution, and is never a real option (CVE-2024-6783).
+ */
+function isObjectPrototypeKey (obj, key) {
+  let o = obj;
+  while (o != null && o !== Object.prototype) {
+    if (hasOwnProperty.call(o, key)) return false
+    o = Object.getPrototypeOf(o);
+  }
+  return o != null
+}
+
+/**
+ * Read an option, ignoring a value that would come from Object.prototype.
+ */
+function getOption (obj, key) {
+  return isObjectPrototypeKey(obj, key) ? undefined : obj[key]
+}
+
+/**
+ * Like extend(), but skips enumerable properties of a polluted
+ * Object.prototype, which a plain for-in would copy.
+ */
+function extendOptions (to, _from) {
+  for (const key in _from) {
+    if (!isObjectPrototypeKey(_from, key)) {
+      to[key] = _from[key];
+    }
+  }
+  return to
 }
 
 /**
@@ -1582,11 +1617,16 @@ function mergeOptions (
 
   const options = {};
   let key;
+  // CVE-2024-6783: for-in also visits enumerable properties of a polluted
+  // Object.prototype; merging them would turn them into real options (e.g.
+  // `delimiters`, which the compiler uses to find expressions in the template)
   for (key in parent) {
-    mergeField(key);
+    if (!isObjectPrototypeKey(parent, key)) {
+      mergeField(key);
+    }
   }
   for (key in child) {
-    if (!hasOwn(parent, key)) {
+    if (!hasOwn(parent, key) && !isObjectPrototypeKey(child, key)) {
       mergeField(key);
     }
   }
@@ -5178,16 +5218,16 @@ function initExtend (Vue) {
   /**
    * Class inheritance
    */
-  Vue.extend = function (extendOptions) {
-    extendOptions = extendOptions || {};
+  Vue.extend = function (extendOptions$$1) {
+    extendOptions$$1 = extendOptions$$1 || {};
     const Super = this;
     const SuperId = Super.cid;
-    const cachedCtors = extendOptions._Ctor || (extendOptions._Ctor = {});
+    const cachedCtors = extendOptions$$1._Ctor || (extendOptions$$1._Ctor = {});
     if (cachedCtors[SuperId]) {
       return cachedCtors[SuperId]
     }
 
-    const name = extendOptions.name || Super.options.name;
+    const name = extendOptions$$1.name || Super.options.name;
     if (name) {
       validateComponentName(name);
     }
@@ -5200,7 +5240,7 @@ function initExtend (Vue) {
     Sub.cid = cid++;
     Sub.options = mergeOptions(
       Super.options,
-      extendOptions
+      extendOptions$$1
     );
     Sub['super'] = Super;
 
@@ -5233,7 +5273,7 @@ function initExtend (Vue) {
     // later at instantiation we can check if Super's options have
     // been updated.
     Sub.superOptions = Super.options;
-    Sub.extendOptions = extendOptions;
+    Sub.extendOptions = extendOptions$$1;
     Sub.sealedOptions = extend({}, Sub.options);
 
     // cache constructor
@@ -5508,7 +5548,7 @@ Object.defineProperty(Vue, 'FunctionalRenderContext', {
   value: FunctionalRenderContext
 });
 
-Vue.version = '2.6.15';
+Vue.version = '2.6.16';
 
 /*  */
 
@@ -6984,6 +7024,11 @@ function wrapFilter (exp, filter) {
 
 /*  */
 
+// CVE-2024-6783: used when an event has no modifiers. A shared empty object
+// would still inherit from Object.prototype, so a polluted `native`, `right`,
+// `capture`, ... would silently change every event binding.
+const emptyModifiers$1 = (Object.freeze(Object.create(null)));
+
 
 
 /* eslint-disable no-unused-vars */
@@ -7057,7 +7102,7 @@ function addHandler (
   range,
   dynamic
 ) {
-  modifiers = modifiers || emptyObject;
+  modifiers = modifiers || emptyModifiers$1;
   // warn prevent and passive modifier
   /* istanbul ignore if */
   if (
@@ -7104,16 +7149,23 @@ function addHandler (
     name = prependModifierMarker('&', name, dynamic);
   }
 
+  // CVE-2024-6783: event maps have no prototype, because codegen iterates them
+  // with for-in and concatenates the handlers into the render function source
   let events;
   if (modifiers.native) {
     delete modifiers.native;
-    events = el.nativeEvents || (el.nativeEvents = {});
+    events = el.nativeEvents || (el.nativeEvents = (Object.create(null)));
   } else {
-    events = el.events || (el.events = {});
+    events = el.events || (el.events = (Object.create(null)));
   }
 
-  const newHandler = rangeSetItem({ value: value.trim(), dynamic }, range);
-  if (modifiers !== emptyObject) {
+  // CVE-2024-6783: no prototype, so that an absent `modifiers` (or `params`)
+  // is not read from a polluted Object.prototype by codegen
+  const newHandler = Object.create(null);
+  newHandler.value = value.trim();
+  newHandler.dynamic = dynamic;
+  rangeSetItem(newHandler, range);
+  if (modifiers !== emptyModifiers$1) {
     newHandler.modifiers = modifiers;
   }
 
@@ -7221,7 +7273,8 @@ function genComponentModel (
   value,
   modifiers
 ) {
-  const { number, trim } = modifiers || {};
+  // CVE-2024-6783: no prototype, so absent modifiers are never read from Object.prototype
+  const { number, trim } = modifiers || (Object.create(null));
 
   const baseValueExpression = '$$v';
   let valueExpression = baseValueExpression;
@@ -7501,7 +7554,8 @@ function genDefaultModel (
     }
   }
 
-  const { lazy, number, trim } = modifiers || {};
+  // CVE-2024-6783: no prototype, so absent modifiers are never read from Object.prototype
+  const { lazy, number, trim } = modifiers || (Object.create(null));
   const needCompositionGuard = !lazy && type !== 'range';
   const event = lazy
     ? 'change'
@@ -9126,14 +9180,70 @@ if (inBrowser) {
 
 /*  */
 
-const defaultTagRE = /\{\{((?:.|\r?\n)+?)\}\}/g;
-const regexEscapeRE = /[-.*+?^${}()|[\]\/\\]/g;
-
-const buildRegex = cached(delimiters => {
-  const open = delimiters[0].replace(regexEscapeRE, '\\$&');
-  const close = delimiters[1].replace(regexEscapeRE, '\\$&');
-  return new RegExp(open + '((?:.|\\n)+?)' + close, 'g')
-});
+/**
+ * CVE-2024-9506: find the next interpolation in linear time.
+ *
+ * Equivalent to the regexes used before, searched from `from`:
+ *   default delimiters:  /\{\{((?:.|\r?\n)+?)\}\}/g
+ *   custom delimiters:   new RegExp(open + '((?:.|\\n)+?)' + close, 'g')
+ * which take O(n^2) time on text with many unclosed open delimiters (every
+ * one of them was scanned to the end of the text).
+ *
+ * The content is one or more units: any character except a line terminator,
+ * or "\n", or (default delimiters only) "\r\n". The close delimiter is checked
+ * after every unit (lazy match). A scan that stops at the end of the text, or
+ * at a character no unit can match, proves that every later open delimiter
+ * whose content starts at or before that point fails as well, because it would
+ * check the same positions ("\r\n" units only exist with the default "{{",
+ * so content never starts inside one); each character is scanned at most once.
+ *
+ * Returns [start, end, contentStart, contentEnd] or null.
+ */
+function findInterpolation (
+  text,
+  from,
+  open,
+  close,
+  crlf
+) {
+  const length = text.length;
+  let failedUntil = -1;
+  let start = text.indexOf(open, from);
+  while (start !== -1) {
+    const contentStart = start + open.length;
+    if (contentStart > failedUntil) {
+      let pos = contentStart;
+      for (;;) {
+        if (pos > contentStart && text.slice(pos, pos + close.length) === close) {
+          return [start, pos + close.length, contentStart, pos]
+        }
+        if (pos >= length) {
+          return null
+        }
+        const c = text.charCodeAt(pos);
+        if (c === 0x0A /* \n */) {
+          pos++;
+        } else if (c === 0x0D /* \r */) {
+          if (crlf && text.charCodeAt(pos + 1) === 0x0A) {
+            pos += 2;
+          } else {
+            failedUntil = pos;
+            break
+          }
+        } else if (c === 0x2028 || c === 0x2029) {
+          failedUntil = pos;
+          break
+        } else {
+          pos++;
+        }
+      }
+    }
+    // an empty open delimiter matches at every position; at the end of the
+    // text the scan above returns null, so this never runs past the end
+    start = text.indexOf(open, start + 1);
+  }
+  return null
+}
 
 
 
@@ -9141,26 +9251,33 @@ function parseText (
   text,
   delimiters
 ) {
-  const tagRE = delimiters ? buildRegex(delimiters) : defaultTagRE;
-  if (!tagRE.test(text)) {
+  // weex recycle-list stores binding objects as attribute values; convert to
+  // a string like RegExp#test / exec did ("[object Object]", no match)
+  text = String(text);
+  const open = delimiters ? delimiters[0] : '{{';
+  const close = delimiters ? delimiters[1] : '}}';
+  const crlf = !delimiters;
+  let match = findInterpolation(text, 0, open, close, crlf);
+  if (!match) {
     return
   }
   const tokens = [];
   const rawTokens = [];
-  let lastIndex = tagRE.lastIndex = 0;
-  let match, index, tokenValue;
-  while ((match = tagRE.exec(text))) {
-    index = match.index;
+  let lastIndex = 0;
+  let index, tokenValue;
+  while (match) {
+    index = match[0];
     // push text token
     if (index > lastIndex) {
       rawTokens.push(tokenValue = text.slice(lastIndex, index));
       tokens.push(JSON.stringify(tokenValue));
     }
     // tag token
-    const exp = parseFilters(match[1].trim());
+    const exp = parseFilters(text.slice(match[2], match[3]).trim());
     tokens.push(`_s(${exp})`);
     rawTokens.push({ '@binding': exp });
-    lastIndex = index + match[0].length;
+    lastIndex = match[1];
+    match = findInterpolation(text, lastIndex, open, close, crlf);
   }
   if (lastIndex < text.length) {
     rawTokens.push(tokenValue = text.slice(lastIndex));
@@ -9628,14 +9745,14 @@ function parseHTML (html, options) {
 
 const onRE = /^@|^v-on:/;
 const dirRE = /^v-|^@|^:|^#/;
-const forAliasRE = /([\s\S]*?)\s+(?:in|of)\s+([\s\S]*)/;
 const forIteratorRE = /,([^,\}\]]*)(?:,([^,\}\]]*))?$/;
 const stripParensRE = /^\(|\)$/g;
 const dynamicArgRE = /^\[.*\]$/;
 
 const argRE = /:(.*)$/;
 const bindRE = /^:|^\.|^v-bind:/;
-const modifierRE = /\.[^.\]]+(?=[^\]]*$)/g;
+const modifierSegmentRE = /\.[^.]+/g;
+const whitespaceCharRE = /\s/;
 
 const slotRE = /^v-slot(:|$)|^#/;
 
@@ -9668,15 +9785,18 @@ function createASTElement (
   // prototype, so that lookups such as `el.if` or `el.attrsMap['v-if']` can
   // never fall back to values injected into a polluted Object.prototype and
   // end up in the generated render function source.
-  return extend(Object.create(null), {
-    type: 1,
-    tag,
-    attrsList: attrs,
-    attrsMap: makeAttrsMap(attrs),
-    rawAttrsMap: Object.create(null),
-    parent,
-    children: []
-  })
+  // Assign the properties one by one: copying them from an object literal
+  // with extend() (for-in) would also copy enumerable properties of a polluted
+  // Object.prototype (e.g. `Object.prototype.staticClass = '...'`).
+  const el = Object.create(null);
+  el.type = 1;
+  el.tag = tag;
+  el.attrsList = attrs;
+  el.attrsMap = makeAttrsMap(attrs);
+  el.rawAttrsMap = Object.create(null);
+  el.parent = parent;
+  el.children = [];
+  return el
 }
 
 /**
@@ -9967,18 +10087,18 @@ function parse (
         }
         let res;
         let child;
+        // CVE-2024-6783: text nodes have no prototype either; codegen and the
+        // parser read element-only fields such as `for` / `slotScope` on them
         if (!inVPre && text !== ' ' && (res = parseText(text, delimiters))) {
-          child = {
-            type: 2,
-            expression: res.expression,
-            tokens: res.tokens,
-            text
-          };
+          child = Object.create(null);
+          child.type = 2;
+          child.expression = res.expression;
+          child.tokens = res.tokens;
+          child.text = text;
         } else if (text !== ' ' || !children.length || children[children.length - 1].text !== ' ') {
-          child = {
-            type: 3,
-            text
-          };
+          child = Object.create(null);
+          child.type = 3;
+          child.text = text;
         }
         if (child) {
           if (options.outputSourceRange) {
@@ -9993,11 +10113,11 @@ function parse (
       // adding anything as a sibling to the root node is forbidden
       // comments should still be allowed, but ignored
       if (currentParent) {
-        const child = {
-          type: 3,
-          text,
-          isComment: true
-        };
+        // CVE-2024-6783: no prototype, see chars()
+        const child = (Object.create(null));
+        child.type = 3;
+        child.text = text;
+        child.isComment = true;
         if (options.outputSourceRange) {
           child.start = start;
           child.end = end;
@@ -10113,10 +10233,55 @@ function processFor (el) {
 
 
 
+/**
+ * CVE-2024-9506: split a v-for expression at its "in" / "of" in linear time.
+ *
+ * Equivalent to exp.match(/([\s\S]*?)\s+(?:in|of)\s+([\s\S]*)/), which takes
+ * O(n^3) time on long whitespace without "in" / "of" (ReDoS): the split is at
+ * the first whitespace run that is followed by "in" or "of" and whitespace.
+ * Returns [match, alias, source] like the regex, or null.
+ */
+function matchForAlias (exp) {
+  const length = exp.length;
+  let i = 0;
+  while (i < length) {
+    if (!whitespaceCharRE.test(exp.charAt(i))) {
+      i++;
+      continue
+    }
+    const runStart = i;
+    while (i < length && whitespaceCharRE.test(exp.charAt(i))) i++;
+    const word = exp.slice(i, i + 2);
+    if ((word === 'in' || word === 'of') && whitespaceCharRE.test(exp.charAt(i + 2))) {
+      let sourceStart = i + 3;
+      while (sourceStart < length && whitespaceCharRE.test(exp.charAt(sourceStart))) sourceStart++;
+      return [exp, exp.slice(0, runStart), exp.slice(sourceStart)]
+    }
+  }
+  return null
+}
+
+/**
+ * CVE-2024-9506: modifiers are the ".name" segments after the last "]" (so
+ * dots inside a dynamic argument are not modifiers). Equivalent to the global
+ * regex /\.[^.\]]+(?=[^\]]*$)/g, which takes O(n^2) time on names with many
+ * dots: the lookahead rescanned the rest of the name at every dot.
+ */
+function matchModifiers (name) {
+  return name.slice(name.lastIndexOf(']') + 1).match(modifierSegmentRE)
+}
+
+function stripModifiers (name) {
+  const tailStart = name.lastIndexOf(']') + 1;
+  return name.slice(0, tailStart) + name.slice(tailStart).replace(modifierSegmentRE, '')
+}
+
 function parseFor (exp) {
-  const inMatch = exp.match(forAliasRE);
+  const inMatch = matchForAlias(exp);
   if (!inMatch) return
-  const res = {};
+  // CVE-2024-6783: no prototype, because processFor() copies the result onto
+  // the AST element with extend() (for-in)
+  const res = Object.create(null);
   res.for = inMatch[2].trim();
   const alias = inMatch[1].trim().replace(stripParensRE, '');
   const iteratorMatch = alias.match(forIteratorRE);
@@ -10373,7 +10538,7 @@ function processAttrs (el) {
       modifiers = parseModifiers(name.replace(dirRE, ''));
       // support .foo shorthand syntax for the .prop modifier
       if (modifiers) {
-        name = name.replace(modifierRE, '');
+        name = stripModifiers(name);
       }
       if (bindRE.test(name)) { // v-bind
         name = name.replace(bindRE, '');
@@ -10505,9 +10670,10 @@ function checkInFor (el) {
 }
 
 function parseModifiers (name) {
-  const match = name.match(modifierRE);
+  const match = matchModifiers(name);
   if (match) {
-    const ret = {};
+    // CVE-2024-6783: no prototype, because codegen iterates modifiers with for-in
+    const ret = Object.create(null);
     match.forEach(m => { ret[m.slice(1)] = true; });
     return ret
   }
@@ -10820,7 +10986,6 @@ function isDirectChildOfTemplateFor (node) {
 /*  */
 
 const fnExpRE = /^([\w$_]+|\([^)]*?\))\s*=>|^function(?:\s+[\w$]+)?\s*\(/;
-const fnInvokeRE = /\([^)]*?\);*$/;
 const simplePathRE = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*|\['[^']*?']|\["[^"]*?"]|\[\d+]|\[[A-Za-z_$][\w$]*])*$/;
 
 // KeyboardEvent.keyCode aliases
@@ -10894,6 +11059,23 @@ function genHandlers (
   }
 }
 
+/**
+ * CVE-2024-9506: remove a trailing call "(...)" (plus semicolons) in linear
+ * time. Equivalent to value.replace(/\([^)]*?\);*$/, ''), which takes O(n^2)
+ * time on many "(" without a matching ")" (every "(" was scanned to the end).
+ * The regex removes from the first "(" after the second last ")" when the
+ * value ends with ")" followed only by semicolons.
+ */
+function stripInvocation (value) {
+  let end = value.length;
+  while (end > 0 && value.charAt(end - 1) === ';') end--;
+  if (end === 0 || value.charAt(end - 1) !== ')') return value
+  const close = end - 1;
+  const previousClose = close > 0 ? value.lastIndexOf(')', close - 1) : -1;
+  const open = value.indexOf('(', previousClose + 1);
+  return open !== -1 && open < close ? value.slice(0, open) : value
+}
+
 function genHandler (handler) {
   if (!handler) {
     return 'function(){}'
@@ -10905,7 +11087,7 @@ function genHandler (handler) {
 
   const isMethodPath = simplePathRE.test(handler.value);
   const isFunctionExpression = fnExpRE.test(handler.value);
-  const isFunctionInvocation = simplePathRE.test(handler.value.replace(fnInvokeRE, ''));
+  const isFunctionInvocation = simplePathRE.test(stripInvocation(handler.value));
 
   if (!handler.modifiers) {
     if (isMethodPath || isFunctionExpression) {
@@ -10919,10 +11101,12 @@ function genHandler (handler) {
     let genModifierCode = '';
     const keys = [];
     for (const key in handler.modifiers) {
-      if (modifierCode[key]) {
+      // CVE-2024-6783: only own entries of the lookup tables, never values
+      // inherited from a (possibly polluted) Object.prototype
+      if (hasOwn(modifierCode, key)) {
         genModifierCode += modifierCode[key];
         // left/right
-        if (keyCodes[key]) {
+        if (hasOwn(keyCodes, key)) {
           keys.push(key);
         }
       } else if (key === 'exact') {
@@ -10970,8 +11154,9 @@ function genFilterCode (key) {
   if (keyVal) {
     return `$event.keyCode!==${keyVal}`
   }
-  const keyCode = keyCodes[key];
-  const keyName = keyNames[key];
+  // CVE-2024-6783: only own entries, see genHandler
+  const keyCode = hasOwn(keyCodes, key) ? keyCodes[key] : undefined;
+  const keyName = hasOwn(keyNames, key) ? keyNames[key] : undefined;
   return (
     `_k($event.keyCode,` +
     `${JSON.stringify(key)},` +
@@ -11033,7 +11218,9 @@ class CodegenState {
     this.warn = options.warn || baseWarn;
     this.transforms = pluckModuleFunction(options.modules, 'transformCode');
     this.dataGenFns = pluckModuleFunction(options.modules, 'genData');
-    this.directives = extend(extend({}, baseDirectives), options.directives);
+    // CVE-2024-6783: looked up by directive name, so no prototype and no
+    // values from a polluted Object.prototype
+    this.directives = extendOptions(extendOptions(Object.create(null), baseDirectives), options.directives);
     const isReservedTag = options.isReservedTag || no;
     this.maybeComponent = (el) => !!el.component || !isReservedTag(el.tag);
     this.onceId = 0;
@@ -11808,7 +11995,9 @@ function createCompileToFunctionFn (compile) {
     options,
     vm
   ) {
-    options = extend({}, options);
+    // CVE-2024-6783: prototype-less copy without values from a polluted
+    // Object.prototype (see createCompiler)
+    options = extendOptions((Object.create(null)), options);
     const warn$$1 = options.warn || warn;
     delete options.warn;
 
@@ -11899,11 +12088,20 @@ function createCompileToFunctionFn (compile) {
 
 function createCompilerCreator (baseCompile) {
   return function createCompiler (baseOptions) {
+    // CVE-2024-6783: options that are not set must read as undefined, never
+    // fall back to a polluted Object.prototype (e.g. `delimiters` turns
+    // static text into expressions, the SSR `scopeId` is written into the
+    // HTML as-is). So the prototype chain of finalOptions ends at a
+    // prototype-less copy of baseOptions, and neither copy takes a value
+    // that comes from Object.prototype. The copy is made once per compiler:
+    // a new prototype for every compile would be slow.
+    const safeBaseOptions = extendOptions(Object.create(null), baseOptions);
+
     function compile (
       template,
       options
     ) {
-      const finalOptions = Object.create(baseOptions);
+      const finalOptions = Object.create(safeBaseOptions);
       const errors = [];
       const tips = [];
 
@@ -11912,7 +12110,7 @@ function createCompilerCreator (baseCompile) {
       };
 
       if (options) {
-        if (options.outputSourceRange) {
+        if (getOption(options, 'outputSourceRange')) {
           // $flow-disable-line
           const leadingSpaceLength = template.match(/^\s*/)[0].length;
 
@@ -11930,20 +12128,22 @@ function createCompilerCreator (baseCompile) {
           };
         }
         // merge custom modules
-        if (options.modules) {
+        const modules = getOption(options, 'modules');
+        if (modules) {
           finalOptions.modules =
-            (baseOptions.modules || []).concat(options.modules);
+            (safeBaseOptions.modules || []).concat(modules);
         }
         // merge custom directives
-        if (options.directives) {
-          finalOptions.directives = extend(
-            Object.create(baseOptions.directives || null),
-            options.directives
+        const directives = getOption(options, 'directives');
+        if (directives) {
+          finalOptions.directives = extendOptions(
+            Object.create(safeBaseOptions.directives || null),
+            directives
           );
         }
         // copy other options
         for (const key in options) {
-          if (key !== 'modules' && key !== 'directives') {
+          if (key !== 'modules' && key !== 'directives' && !isObjectPrototypeKey(options, key)) {
             finalOptions[key] = options[key];
           }
         }
@@ -12066,8 +12266,10 @@ Vue.prototype.$mount = function (
         outputSourceRange: "development" !== 'production',
         shouldDecodeNewlines,
         shouldDecodeNewlinesForHref,
-        delimiters: options.delimiters,
-        comments: options.comments
+        // CVE-2024-6783: these are concatenated into / change the generated
+        // code, so never take them from a polluted Object.prototype
+        delimiters: getOption(options, 'delimiters'),
+        comments: getOption(options, 'comments')
       }, this);
       options.render = render;
       options.staticRenderFns = staticRenderFns;

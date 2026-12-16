@@ -1,5 +1,5 @@
 /*!
- * Vue.js v2.6.15
+ * Vue.js v2.6.16
  * (c) 2014-2026 Evan You
  * Released under the MIT License.
  */
@@ -156,6 +156,21 @@
   var hasOwnProperty = Object.prototype.hasOwnProperty;
   function hasOwn (obj, key) {
     return hasOwnProperty.call(obj, key)
+  }
+
+  /**
+   * Whether reading `obj[key]` would reach Object.prototype: neither `obj` nor
+   * any object on its prototype chain below Object.prototype has `key` as an
+   * own property. Such a value is either a built-in (toString, ...) or was
+   * injected by prototype pollution, and is never a real option (CVE-2024-6783).
+   */
+  function isObjectPrototypeKey (obj, key) {
+    var o = obj;
+    while (o != null && o !== Object.prototype) {
+      if (hasOwnProperty.call(o, key)) { return false }
+      o = Object.getPrototypeOf(o);
+    }
+    return o != null
   }
 
   /**
@@ -1543,11 +1558,16 @@
 
     var options = {};
     var key;
+    // CVE-2024-6783: for-in also visits enumerable properties of a polluted
+    // Object.prototype; merging them would turn them into real options (e.g.
+    // `delimiters`, which the compiler uses to find expressions in the template)
     for (key in parent) {
-      mergeField(key);
+      if (!isObjectPrototypeKey(parent, key)) {
+        mergeField(key);
+      }
     }
     for (key in child) {
-      if (!hasOwn(parent, key)) {
+      if (!hasOwn(parent, key) && !isObjectPrototypeKey(child, key)) {
         mergeField(key);
       }
     }
@@ -5134,16 +5154,16 @@
     /**
      * Class inheritance
      */
-    Vue.extend = function (extendOptions) {
-      extendOptions = extendOptions || {};
+    Vue.extend = function (extendOptions$$1) {
+      extendOptions$$1 = extendOptions$$1 || {};
       var Super = this;
       var SuperId = Super.cid;
-      var cachedCtors = extendOptions._Ctor || (extendOptions._Ctor = {});
+      var cachedCtors = extendOptions$$1._Ctor || (extendOptions$$1._Ctor = {});
       if (cachedCtors[SuperId]) {
         return cachedCtors[SuperId]
       }
 
-      var name = extendOptions.name || Super.options.name;
+      var name = extendOptions$$1.name || Super.options.name;
       if (name) {
         validateComponentName(name);
       }
@@ -5156,7 +5176,7 @@
       Sub.cid = cid++;
       Sub.options = mergeOptions(
         Super.options,
-        extendOptions
+        extendOptions$$1
       );
       Sub['super'] = Super;
 
@@ -5189,7 +5209,7 @@
       // later at instantiation we can check if Super's options have
       // been updated.
       Sub.superOptions = Super.options;
-      Sub.extendOptions = extendOptions;
+      Sub.extendOptions = extendOptions$$1;
       Sub.sealedOptions = extend({}, Sub.options);
 
       // cache constructor
@@ -5478,7 +5498,7 @@
     value: FunctionalRenderContext
   });
 
-  Vue.version = '2.6.15';
+  Vue.version = '2.6.16';
 
   /*  */
 
@@ -6858,6 +6878,11 @@
   /*  */
 
   /*  */
+
+  // CVE-2024-6783: used when an event has no modifiers. A shared empty object
+  // would still inherit from Object.prototype, so a polluted `native`, `right`,
+  // `capture`, ... would silently change every event binding.
+  var emptyModifiers$1 = (Object.freeze(Object.create(null)));
 
   /*  */
 
