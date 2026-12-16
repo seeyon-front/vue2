@@ -3,7 +3,6 @@
 import { hasOwn } from 'shared/util'
 
 const fnExpRE = /^([\w$_]+|\([^)]*?\))\s*=>|^function(?:\s+[\w$]+)?\s*\(/
-const fnInvokeRE = /\([^)]*?\);*$/
 const simplePathRE = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*|\['[^']*?']|\["[^"]*?"]|\[\d+]|\[[A-Za-z_$][\w$]*])*$/
 
 // KeyboardEvent.keyCode aliases
@@ -95,6 +94,23 @@ function genWeexHandler (params: Array<any>, handlerCode: string) {
     '}'
 }
 
+/**
+ * CVE-2024-9506: remove a trailing call "(...)" (plus semicolons) in linear
+ * time. Equivalent to value.replace(/\([^)]*?\);*$/, ''), which takes O(n^2)
+ * time on many "(" without a matching ")" (every "(" was scanned to the end).
+ * The regex removes from the first "(" after the second last ")" when the
+ * value ends with ")" followed only by semicolons.
+ */
+function stripInvocation (value: string): string {
+  let end = value.length
+  while (end > 0 && value.charAt(end - 1) === ';') end--
+  if (end === 0 || value.charAt(end - 1) !== ')') return value
+  const close = end - 1
+  const previousClose = close > 0 ? value.lastIndexOf(')', close - 1) : -1
+  const open = value.indexOf('(', previousClose + 1)
+  return open !== -1 && open < close ? value.slice(0, open) : value
+}
+
 function genHandler (handler: ASTElementHandler | Array<ASTElementHandler>): string {
   if (!handler) {
     return 'function(){}'
@@ -106,7 +122,7 @@ function genHandler (handler: ASTElementHandler | Array<ASTElementHandler>): str
 
   const isMethodPath = simplePathRE.test(handler.value)
   const isFunctionExpression = fnExpRE.test(handler.value)
-  const isFunctionInvocation = simplePathRE.test(handler.value.replace(fnInvokeRE, ''))
+  const isFunctionInvocation = simplePathRE.test(stripInvocation(handler.value))
 
   if (!handler.modifiers) {
     if (isMethodPath || isFunctionExpression) {

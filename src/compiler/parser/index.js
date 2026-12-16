@@ -25,7 +25,6 @@ export const onRE = /^@|^v-on:/
 export const dirRE = process.env.VBIND_PROP_SHORTHAND
   ? /^v-|^@|^:|^\.|^#/
   : /^v-|^@|^:|^#/
-export const forAliasRE = /([\s\S]*?)\s+(?:in|of)\s+([\s\S]*)/
 export const forIteratorRE = /,([^,\}\]]*)(?:,([^,\}\]]*))?$/
 const stripParensRE = /^\(|\)$/g
 const dynamicArgRE = /^\[.*\]$/
@@ -33,7 +32,8 @@ const dynamicArgRE = /^\[.*\]$/
 const argRE = /:(.*)$/
 export const bindRE = /^:|^\.|^v-bind:/
 const propBindRE = /^\./
-const modifierRE = /\.[^.\]]+(?=[^\]]*$)/g
+const modifierSegmentRE = /\.[^.]+/g
+const whitespaceCharRE = /\s/
 
 const slotRE = /^v-slot(:|$)|^#/
 
@@ -519,8 +519,51 @@ type ForParseResult = {
   iterator2?: string;
 };
 
+/**
+ * CVE-2024-9506: split a v-for expression at its "in" / "of" in linear time.
+ *
+ * Equivalent to exp.match(/([\s\S]*?)\s+(?:in|of)\s+([\s\S]*)/), which takes
+ * O(n^3) time on long whitespace without "in" / "of" (ReDoS): the split is at
+ * the first whitespace run that is followed by "in" or "of" and whitespace.
+ * Returns [match, alias, source] like the regex, or null.
+ */
+function matchForAlias (exp: string): ?[string, string, string] {
+  const length = exp.length
+  let i = 0
+  while (i < length) {
+    if (!whitespaceCharRE.test(exp.charAt(i))) {
+      i++
+      continue
+    }
+    const runStart = i
+    while (i < length && whitespaceCharRE.test(exp.charAt(i))) i++
+    const word = exp.slice(i, i + 2)
+    if ((word === 'in' || word === 'of') && whitespaceCharRE.test(exp.charAt(i + 2))) {
+      let sourceStart = i + 3
+      while (sourceStart < length && whitespaceCharRE.test(exp.charAt(sourceStart))) sourceStart++
+      return [exp, exp.slice(0, runStart), exp.slice(sourceStart)]
+    }
+  }
+  return null
+}
+
+/**
+ * CVE-2024-9506: modifiers are the ".name" segments after the last "]" (so
+ * dots inside a dynamic argument are not modifiers). Equivalent to the global
+ * regex /\.[^.\]]+(?=[^\]]*$)/g, which takes O(n^2) time on names with many
+ * dots: the lookahead rescanned the rest of the name at every dot.
+ */
+function matchModifiers (name: string): ?Array<string> {
+  return name.slice(name.lastIndexOf(']') + 1).match(modifierSegmentRE)
+}
+
+function stripModifiers (name: string): string {
+  const tailStart = name.lastIndexOf(']') + 1
+  return name.slice(0, tailStart) + name.slice(tailStart).replace(modifierSegmentRE, '')
+}
+
 export function parseFor (exp: string): ?ForParseResult {
-  const inMatch = exp.match(forAliasRE)
+  const inMatch = matchForAlias(exp)
   if (!inMatch) return
   // CVE-2024-6783: no prototype, because processFor() copies the result onto
   // the AST element with extend() (for-in)
@@ -782,9 +825,9 @@ function processAttrs (el) {
       // support .foo shorthand syntax for the .prop modifier
       if (process.env.VBIND_PROP_SHORTHAND && propBindRE.test(name)) {
         (modifiers || (modifiers = (Object.create(null): any))).prop = true
-        name = `.` + name.slice(1).replace(modifierRE, '')
+        name = `.` + stripModifiers(name.slice(1))
       } else if (modifiers) {
-        name = name.replace(modifierRE, '')
+        name = stripModifiers(name)
       }
       if (bindRE.test(name)) { // v-bind
         name = name.replace(bindRE, '')
@@ -917,7 +960,7 @@ function checkInFor (el: ASTElement): boolean {
 }
 
 function parseModifiers (name: string): Object | void {
-  const match = name.match(modifierRE)
+  const match = matchModifiers(name)
   if (match) {
     // CVE-2024-6783: no prototype, because codegen iterates modifiers with for-in
     const ret = Object.create(null)
