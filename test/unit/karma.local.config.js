@@ -6,17 +6,27 @@
  *
  * 与 karma.unit.config.js 的区别：
  * - 只用本机 Chrome（ChromeHeadless），不需要 Firefox / Safari；
- * - 除控制台输出外，把结果写到 test-results/unit/：
- *     unit-test-report.md     汇总、按顶层 describe 统计、失败详情
- *     unit-test-results.json  每个用例的结果（suite、名称、状态、耗时、失败信息）
- *     coverage/               覆盖率报告（仅 --coverage 时生成，html/index.html 可直接打开）
+ * - 除控制台输出外，把当前代码本次运行的结果写到 test-results/（每次运行覆盖上一次）：
+ *     unit/unit-test-report.md     汇总、按顶层 describe 统计、失败详情
+ *     unit/unit-test-results.json  每个用例的结果（suite、名称、状态、耗时、失败信息）
+ *     coverage/                    覆盖率报告（仅 --coverage 时生成，html/index.html 可直接打开）
+ *   需要按版本保留时用 npm run test:archive 复制到 test-results/v<版本号>[-baseline]/。
+ *
+ * 环境变量（供 test/unit/security/changed-coverage.js 使用，平时不需要设置）：
+ *   KARMA_OUTPUT_DIR         单测结果目录，默认 test-results/unit
+ *   KARMA_COVERAGE_DIR       覆盖率目录，默认 test-results/coverage
+ *   KARMA_COVERAGE_INCLUDE   只统计这些源码文件的覆盖率（逗号分隔，相对仓库根目录）；
+ *                            设置后不再使用下面的默认排除列表
  */
 const fs = require('fs')
 const path = require('path')
 const base = require('./karma.base.config.js')
 
 const ROOT = path.resolve(__dirname, '../..')
-const OUTPUT_DIR = path.join(ROOT, 'test-results/unit')
+const VERSION = require(path.join(ROOT, 'package.json')).version
+const OUTPUT_DIR = path.resolve(ROOT, process.env.KARMA_OUTPUT_DIR || 'test-results/unit')
+const COVERAGE_DIR = path.resolve(ROOT, process.env.KARMA_COVERAGE_DIR || 'test-results/coverage')
+const COVERAGE_REL = path.relative(ROOT, COVERAGE_DIR).replace(/\\/g, '/')
 
 function ResultFileReporter (config, logger) {
   const log = logger.create('reporter.result-file')
@@ -58,7 +68,7 @@ function ResultFileReporter (config, logger) {
       success: results.exitCode === 0 && count('failed') === 0
     }
     const meta = {
-      vueVersion: require(path.join(ROOT, 'package.json')).version,
+      vueVersion: VERSION,
       node: process.version,
       browsers: browsers.map(b => b.name),
       startedAt: startedAt && startedAt.toISOString(),
@@ -98,7 +108,7 @@ function toMarkdown (meta, summary, errors, specs) {
     '（' + (meta.durationMs / 1000).toFixed(1) + ' 秒） |')
   lines.push('| 运行环境 | Node ' + meta.node + '，' + meta.browsers.join('、') + ' |')
   lines.push('| 测试范围 | `test/unit/index.js`（test/unit 下全部 `*.spec.js`） |')
-  lines.push('| 覆盖率 | ' + (meta.coverage ? '已生成：`coverage/html/index.html`、`coverage/coverage-summary.json`' : '未生成（使用 `npm run test:all:cover` 生成）') + ' |')
+  lines.push('| 覆盖率 | ' + (meta.coverage ? '已生成：`' + COVERAGE_REL + '/html/index.html`、`' + COVERAGE_REL + '/coverage-summary.json`' : '未生成（使用 `npm run test:all:cover` 生成）') + ' |')
   lines.push('')
 
   lines.push('## 汇总', '')
@@ -175,15 +185,17 @@ module.exports = function (config) {
     options.reporters.push('coverage')
     options.plugins.push('karma-coverage')
     options.coverageReporter = {
-      dir: path.join(OUTPUT_DIR, 'coverage'),
+      dir: COVERAGE_DIR,
       reporters: [
         { type: 'text-summary', subdir: '.' },
         { type: 'json-summary', subdir: '.', file: 'coverage-summary.json' },
+        { type: 'json', subdir: '.', file: 'coverage-final.json' },
         { type: 'html', subdir: 'html' }
       ]
     }
+    const include = (process.env.KARMA_COVERAGE_INCLUDE || '').split(',').filter(Boolean)
     options.webpack.module.rules[0].options = {
-      plugins: [['istanbul', {
+      plugins: [['istanbul', include.length ? { include } : {
         exclude: [
           'test/',
           'src/compiler/parser/html-parser.js',
