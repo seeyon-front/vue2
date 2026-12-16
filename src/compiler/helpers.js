@@ -1,7 +1,11 @@
 /* @flow */
 
-import { emptyObject } from 'shared/util'
 import { parseFilters } from './parser/filter-parser'
+
+// CVE-2024-6783: used when an event has no modifiers. A shared empty object
+// would still inherit from Object.prototype, so a polluted `native`, `right`,
+// `capture`, ... would silently change every event binding.
+const emptyModifiers: ASTModifiers = (Object.freeze(Object.create(null)): any)
 
 type Range = { start?: number, end?: number };
 
@@ -76,7 +80,7 @@ export function addHandler (
   range?: Range,
   dynamic?: boolean
 ) {
-  modifiers = modifiers || emptyObject
+  modifiers = modifiers || emptyModifiers
   // warn prevent and passive modifier
   /* istanbul ignore if */
   if (
@@ -123,16 +127,23 @@ export function addHandler (
     name = prependModifierMarker('&', name, dynamic)
   }
 
+  // CVE-2024-6783: event maps have no prototype, because codegen iterates them
+  // with for-in and concatenates the handlers into the render function source
   let events
   if (modifiers.native) {
     delete modifiers.native
-    events = el.nativeEvents || (el.nativeEvents = {})
+    events = el.nativeEvents || (el.nativeEvents = (Object.create(null): any))
   } else {
-    events = el.events || (el.events = {})
+    events = el.events || (el.events = (Object.create(null): any))
   }
 
-  const newHandler: any = rangeSetItem({ value: value.trim(), dynamic }, range)
-  if (modifiers !== emptyObject) {
+  // CVE-2024-6783: no prototype, so that an absent `modifiers` (or `params`)
+  // is not read from a polluted Object.prototype by codegen
+  const newHandler: any = Object.create(null)
+  newHandler.value = value.trim()
+  newHandler.dynamic = dynamic
+  rangeSetItem(newHandler, range)
+  if (modifiers !== emptyModifiers) {
     newHandler.modifiers = modifiers
   }
 

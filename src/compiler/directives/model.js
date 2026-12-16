@@ -8,7 +8,8 @@ export function genComponentModel (
   value: string,
   modifiers: ?ASTModifiers
 ): ?boolean {
-  const { number, trim } = modifiers || {}
+  // CVE-2024-6783: no prototype, so absent modifiers are never read from Object.prototype
+  const { number, trim } = modifiers || (Object.create(null): any)
 
   const baseValueExpression = '$$v'
   let valueExpression = baseValueExpression

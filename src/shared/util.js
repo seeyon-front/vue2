@@ -148,6 +148,41 @@ export function hasOwn (obj: Object | Array<*>, key: string): boolean {
 }
 
 /**
+ * Whether reading `obj[key]` would reach Object.prototype: neither `obj` nor
+ * any object on its prototype chain below Object.prototype has `key` as an
+ * own property. Such a value is either a built-in (toString, ...) or was
+ * injected by prototype pollution, and is never a real option (CVE-2024-6783).
+ */
+export function isObjectPrototypeKey (obj: Object, key: string): boolean {
+  let o = obj
+  while (o != null && o !== Object.prototype) {
+    if (hasOwnProperty.call(o, key)) return false
+    o = Object.getPrototypeOf(o)
+  }
+  return o != null
+}
+
+/**
+ * Read an option, ignoring a value that would come from Object.prototype.
+ */
+export function getOption (obj: Object, key: string): any {
+  return isObjectPrototypeKey(obj, key) ? undefined : obj[key]
+}
+
+/**
+ * Like extend(), but skips enumerable properties of a polluted
+ * Object.prototype, which a plain for-in would copy.
+ */
+export function extendOptions (to: Object, _from: ?Object): Object {
+  for (const key in _from) {
+    if (!isObjectPrototypeKey(_from, key)) {
+      to[key] = _from[key]
+    }
+  }
+  return to
+}
+
+/**
  * Create a cached version of a pure function.
  */
 export function cached<F: Function> (fn: F): F {

@@ -19,7 +19,8 @@ function genDefaultModel (
   value: string,
   modifiers: ?ASTModifiers
 ): ?boolean {
-  const { lazy, trim, number } = modifiers || {}
+  // CVE-2024-6783: no prototype, so absent modifiers are never read from Object.prototype
+  const { lazy, trim, number } = modifiers || (Object.create(null): any)
   const event = lazy ? 'change' : 'input'
 
   let valueExpression = `$event.target.attr.value${trim ? '.trim()' : ''}`

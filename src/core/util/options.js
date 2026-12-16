@@ -14,6 +14,7 @@ import {
 import {
   extend,
   hasOwn,
+  isObjectPrototypeKey,
   camelize,
   toRawType,
   capitalize,
@@ -419,11 +420,16 @@ export function mergeOptions (
 
   const options = {}
   let key
+  // CVE-2024-6783: for-in also visits enumerable properties of a polluted
+  // Object.prototype; merging them would turn them into real options (e.g.
+  // `delimiters`, which the compiler uses to find expressions in the template)
   for (key in parent) {
-    mergeField(key)
+    if (!isObjectPrototypeKey(parent, key)) {
+      mergeField(key)
+    }
   }
   for (key in child) {
-    if (!hasOwn(parent, key)) {
+    if (!hasOwn(parent, key) && !isObjectPrototypeKey(child, key)) {
       mergeField(key)
     }
   }

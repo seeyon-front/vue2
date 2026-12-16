@@ -1,6 +1,6 @@
 /* @flow */
 
-import { noop, extend } from 'shared/util'
+import { noop, extendOptions } from 'shared/util'
 import { warn as baseWarn, tip } from 'core/util/debug'
 import { generateCodeFrame } from './codeframe'
 
@@ -26,7 +26,9 @@ export function createCompileToFunctionFn (compile: Function): Function {
     options?: CompilerOptions,
     vm?: Component
   ): CompiledFunctionResult {
-    options = extend({}, options)
+    // CVE-2024-6783: prototype-less copy without values from a polluted
+    // Object.prototype (see createCompiler)
+    options = extendOptions((Object.create(null): any), options)
     const warn = options.warn || baseWarn
     delete options.warn
 

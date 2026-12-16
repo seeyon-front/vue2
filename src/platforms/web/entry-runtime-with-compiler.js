@@ -1,7 +1,7 @@
 /* @flow */
 
 import config from 'core/config'
-import { warn, cached } from 'core/util/index'
+import { warn, cached, getOption } from 'core/util/index'
 import { mark, measure } from 'core/util/perf'
 
 import Vue from './runtime/index'
@@ -66,8 +66,10 @@ Vue.prototype.$mount = function (
         outputSourceRange: process.env.NODE_ENV !== 'production',
         shouldDecodeNewlines,
         shouldDecodeNewlinesForHref,
-        delimiters: options.delimiters,
-        comments: options.comments
+        // CVE-2024-6783: these are concatenated into / change the generated
+        // code, so never take them from a polluted Object.prototype
+        delimiters: getOption(options, 'delimiters'),
+        comments: getOption(options, 'comments')
       }, this)
       options.render = render
       options.staticRenderFns = staticRenderFns

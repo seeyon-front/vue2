@@ -146,7 +146,8 @@ function genDefaultModel (
     }
   }
 
-  const { lazy, number, trim } = modifiers || {}
+  // CVE-2024-6783: no prototype, so absent modifiers are never read from Object.prototype
+  const { lazy, number, trim } = modifiers || (Object.create(null): any)
   const needCompositionGuard = !lazy && type !== 'range'
   const event = lazy
     ? 'change'

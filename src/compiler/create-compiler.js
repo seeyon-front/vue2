@@ -1,16 +1,25 @@
 /* @flow */
 
-import { extend } from 'shared/util'
+import { extendOptions, getOption, isObjectPrototypeKey } from 'shared/util'
 import { detectErrors } from './error-detector'
 import { createCompileToFunctionFn } from './to-function'
 
 export function createCompilerCreator (baseCompile: Function): Function {
   return function createCompiler (baseOptions: CompilerOptions) {
+    // CVE-2024-6783: options that are not set must read as undefined, never
+    // fall back to a polluted Object.prototype (e.g. `delimiters` turns
+    // static text into expressions, the SSR `scopeId` is written into the
+    // HTML as-is). So the prototype chain of finalOptions ends at a
+    // prototype-less copy of baseOptions, and neither copy takes a value
+    // that comes from Object.prototype. The copy is made once per compiler:
+    // a new prototype for every compile would be slow.
+    const safeBaseOptions: CompilerOptions = extendOptions(Object.create(null), baseOptions)
+
     function compile (
       template: string,
       options?: CompilerOptions
     ): CompiledResult {
-      const finalOptions = Object.create(baseOptions)
+      const finalOptions = Object.create(safeBaseOptions)
       const errors = []
       const tips = []
 
@@ -19,7 +28,7 @@ export function createCompilerCreator (baseCompile: Function): Function {
       }
 
       if (options) {
-        if (process.env.NODE_ENV !== 'production' && options.outputSourceRange) {
+        if (process.env.NODE_ENV !== 'production' && getOption(options, 'outputSourceRange')) {
           // $flow-disable-line
           const leadingSpaceLength = template.match(/^\s*/)[0].length
 
@@ -37,20 +46,22 @@ export function createCompilerCreator (baseCompile: Function): Function {
           }
         }
         // merge custom modules
-        if (options.modules) {
+        const modules = getOption(options, 'modules')
+        if (modules) {
           finalOptions.modules =
-            (baseOptions.modules || []).concat(options.modules)
+            (safeBaseOptions.modules || []).concat(modules)
         }
         // merge custom directives
-        if (options.directives) {
-          finalOptions.directives = extend(
-            Object.create(baseOptions.directives || null),
-            options.directives
+        const directives = getOption(options, 'directives')
+        if (directives) {
+          finalOptions.directives = extendOptions(
+            Object.create(safeBaseOptions.directives || null),
+            directives
           )
         }
         // copy other options
         for (const key in options) {
-          if (key !== 'modules' && key !== 'directives') {
+          if (key !== 'modules' && key !== 'directives' && !isObjectPrototypeKey(options, key)) {
             finalOptions[key] = options[key]
           }
         }

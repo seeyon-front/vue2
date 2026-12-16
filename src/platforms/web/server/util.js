@@ -33,12 +33,13 @@ const isRenderableAttr = (name: string): boolean => {
 }
 export { isRenderableAttr }
 
-export const propsToAttrMap = {
-  acceptCharset: 'accept-charset',
-  className: 'class',
-  htmlFor: 'for',
-  httpEquiv: 'http-equiv'
-}
+// CVE-2024-6783: looked up by DOM prop name and the result is written into the
+// SSR output as an attribute name, so it must not inherit from Object.prototype
+export const propsToAttrMap: { [key: string]: string } = (Object.create(null): any)
+propsToAttrMap.acceptCharset = 'accept-charset'
+propsToAttrMap.className = 'class'
+propsToAttrMap.htmlFor = 'for'
+propsToAttrMap.httpEquiv = 'http-equiv'
 
 const ESC = {
   '<': '&lt;',

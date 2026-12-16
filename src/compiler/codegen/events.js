@@ -1,5 +1,7 @@
 /* @flow */
 
+import { hasOwn } from 'shared/util'
+
 const fnExpRE = /^([\w$_]+|\([^)]*?\))\s*=>|^function(?:\s+[\w$]+)?\s*\(/
 const fnInvokeRE = /\([^)]*?\);*$/
 const simplePathRE = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*|\['[^']*?']|\["[^"]*?"]|\[\d+]|\[[A-Za-z_$][\w$]*])*$/
@@ -122,10 +124,12 @@ function genHandler (handler: ASTElementHandler | Array<ASTElementHandler>): str
     let genModifierCode = ''
     const keys = []
     for (const key in handler.modifiers) {
-      if (modifierCode[key]) {
+      // CVE-2024-6783: only own entries of the lookup tables, never values
+      // inherited from a (possibly polluted) Object.prototype
+      if (hasOwn(modifierCode, key)) {
         genModifierCode += modifierCode[key]
         // left/right
-        if (keyCodes[key]) {
+        if (hasOwn(keyCodes, key)) {
           keys.push(key)
         }
       } else if (key === 'exact') {
@@ -177,8 +181,9 @@ function genFilterCode (key: string): string {
   if (keyVal) {
     return `$event.keyCode!==${keyVal}`
   }
-  const keyCode = keyCodes[key]
-  const keyName = keyNames[key]
+  // CVE-2024-6783: only own entries, see genHandler
+  const keyCode = hasOwn(keyCodes, key) ? keyCodes[key] : undefined
+  const keyName = hasOwn(keyNames, key) ? keyNames[key] : undefined
   return (
     `_k($event.keyCode,` +
     `${JSON.stringify(key)},` +

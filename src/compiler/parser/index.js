@@ -66,15 +66,18 @@ export function createASTElement (
   // prototype, so that lookups such as `el.if` or `el.attrsMap['v-if']` can
   // never fall back to values injected into a polluted Object.prototype and
   // end up in the generated render function source.
-  return extend(Object.create(null), {
-    type: 1,
-    tag,
-    attrsList: attrs,
-    attrsMap: makeAttrsMap(attrs),
-    rawAttrsMap: Object.create(null),
-    parent,
-    children: []
-  })
+  // Assign the properties one by one: copying them from an object literal
+  // with extend() (for-in) would also copy enumerable properties of a polluted
+  // Object.prototype (e.g. `Object.prototype.staticClass = '...'`).
+  const el: any = Object.create(null)
+  el.type = 1
+  el.tag = tag
+  el.attrsList = attrs
+  el.attrsMap = makeAttrsMap(attrs)
+  el.rawAttrsMap = Object.create(null)
+  el.parent = parent
+  el.children = []
+  return el
 }
 
 /**
@@ -364,19 +367,19 @@ export function parse (
           text = text.replace(whitespaceRE, ' ')
         }
         let res
-        let child: ?ASTNode
+        let child: any
+        // CVE-2024-6783: text nodes have no prototype either; codegen and the
+        // parser read element-only fields such as `for` / `slotScope` on them
         if (!inVPre && text !== ' ' && (res = parseText(text, delimiters))) {
-          child = {
-            type: 2,
-            expression: res.expression,
-            tokens: res.tokens,
-            text
-          }
+          child = Object.create(null)
+          child.type = 2
+          child.expression = res.expression
+          child.tokens = res.tokens
+          child.text = text
         } else if (text !== ' ' || !children.length || children[children.length - 1].text !== ' ') {
-          child = {
-            type: 3,
-            text
-          }
+          child = Object.create(null)
+          child.type = 3
+          child.text = text
         }
         if (child) {
           if (process.env.NODE_ENV !== 'production' && options.outputSourceRange) {
@@ -391,11 +394,11 @@ export function parse (
       // adding anything as a sibling to the root node is forbidden
       // comments should still be allowed, but ignored
       if (currentParent) {
-        const child: ASTText = {
-          type: 3,
-          text,
-          isComment: true
-        }
+        // CVE-2024-6783: no prototype, see chars()
+        const child: ASTText = (Object.create(null): any)
+        child.type = 3
+        child.text = text
+        child.isComment = true
         if (process.env.NODE_ENV !== 'production' && options.outputSourceRange) {
           child.start = start
           child.end = end
@@ -519,7 +522,9 @@ type ForParseResult = {
 export function parseFor (exp: string): ?ForParseResult {
   const inMatch = exp.match(forAliasRE)
   if (!inMatch) return
-  const res = {}
+  // CVE-2024-6783: no prototype, because processFor() copies the result onto
+  // the AST element with extend() (for-in)
+  const res: any = Object.create(null)
   res.for = inMatch[2].trim()
   const alias = inMatch[1].trim().replace(stripParensRE, '')
   const iteratorMatch = alias.match(forIteratorRE)
@@ -776,7 +781,7 @@ function processAttrs (el) {
       modifiers = parseModifiers(name.replace(dirRE, ''))
       // support .foo shorthand syntax for the .prop modifier
       if (process.env.VBIND_PROP_SHORTHAND && propBindRE.test(name)) {
-        (modifiers || (modifiers = {})).prop = true
+        (modifiers || (modifiers = (Object.create(null): any))).prop = true
         name = `.` + name.slice(1).replace(modifierRE, '')
       } else if (modifiers) {
         name = name.replace(modifierRE, '')
@@ -914,7 +919,8 @@ function checkInFor (el: ASTElement): boolean {
 function parseModifiers (name: string): Object | void {
   const match = name.match(modifierRE)
   if (match) {
-    const ret = {}
+    // CVE-2024-6783: no prototype, because codegen iterates modifiers with for-in
+    const ret = Object.create(null)
     match.forEach(m => { ret[m.slice(1)] = true })
     return ret
   }
